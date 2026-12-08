@@ -3,6 +3,7 @@
   "steps": [
     "@admin-open-people",
     "Switch the documents view to Table.",
+    "Scroll the documents table to the right until the note column shows.",
     "Assert that in the note column, a missing value looks different from a null value."
   ]
 }
