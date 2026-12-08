@@ -91,10 +91,24 @@ describe("editing a document", () => {
     expect(box).toHaveValue(STORED);
     const panel = await editorPanel();
     expect(within(panel).getByText("id-1")).toBeVisible();
-    expect(within(panel).getByRole("status")).toHaveTextContent("Saved");
+    // Only a save here says Saved; a document just opened says nothing.
+    expect(within(panel).getByRole("status")).toHaveTextContent(/^$/);
     // Hiding the side pane takes the place of Close.
     expect(within(panel).queryByRole("button", { name: "Close" })).toBeNull();
     expect(screen.getByRole("tab", { name: "Document" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens a document from a click anywhere in its JSON block", async () => {
+    const backend = shopBackend();
+    const user = await openPeople(backend);
+    const list = screen.getByRole("list", { name: "Documents as JSON" });
+    const second = within(list).getAllByRole("listitem")[1];
+
+    // The body, not the header button.
+    await user.click(within(second ?? list).getByText(/\$id/));
+
+    expect(await textbox("id-2")).toHaveValue(STORED);
+    expect(backend.documentRead).toHaveBeenCalledTimes(1);
   });
 
   it("saves the text exactly as typed and shows what was stored", async () => {
@@ -124,6 +138,8 @@ describe("editing a document", () => {
     expect(await textbox("id-1")).toHaveValue(EDITED.replace("Ann B.", "Ann B. (stored)"));
     const panel = await editorPanel();
     expect(within(panel).getByRole("status")).toHaveTextContent("Saved");
+    // Announced as news first, then it rests.
+    expect(within(panel).getByRole("status")).toHaveClass("saved");
     expect(within(panel).queryByText(/no longer matches the filter/)).toBeNull();
     // The list and the sidebar counts are read again.
     await waitFor(() => expect(backend.collectionQuery).toHaveBeenCalledTimes(3));
@@ -149,6 +165,27 @@ describe("editing a document", () => {
       matches_filter: true,
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  });
+
+  it("saves with Cmd+S only while the editor is in view, and makes no draft in Groups", async () => {
+    const backend = shopBackend();
+    const user = await openPeople(backend);
+    await modify(user);
+
+    // Behind another tab of the pane, and behind the Groups view's group.
+    await user.click(screen.getByRole("tab", { name: "Explain" }));
+    await user.keyboard("{Meta>}s{/Meta}");
+    await user.click(screen.getByRole("button", { name: "Groups" }));
+    await user.click(screen.getByRole("tab", { name: "Group" }));
+    await user.keyboard("{Meta>}s{/Meta}");
+    expect(backend.documentSave).not.toHaveBeenCalled();
+    // The pane shows a group here, so a new draft would open out of sight.
+    expect(screen.queryByRole("button", { name: "New document" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "JSON" }));
+    expect(await screen.findByText("Modified")).toBeVisible();
+    await user.keyboard("{Meta>}s{/Meta}");
+    await waitFor(() => expect(backend.documentSave).toHaveBeenCalledTimes(1));
   });
 
   it("keeps the draft and explains when a save is refused", async () => {

@@ -22,6 +22,8 @@
   --danger-bg: #fdecea;
   --warning: #855400;
   --warning-bg: #fff3d6;
+  --success: #1a7f37;
+  --success-bg: #e3f4e8;
   --focus: #0e8fb8;
   --json-string: #1b7a4b;
   --json-number: #0a6e90;
@@ -66,6 +68,8 @@
     --danger-bg: #3d1f2a;
     --warning: #f2c66d;
     --warning-bg: #3a3018;
+    --success: #7ad69a;
+    --success-bg: #1b3326;
     --focus: #6fcdf0;
     --json-string: #8bdca9;
     --json-number: #6fcdf0;
@@ -771,12 +775,14 @@ button.link {
 }
 
 /* A toggle on its own, like Side pane: pressed, it looks it. */
-.results-toolbar > button[aria-pressed="true"] {
+.results-toolbar > button[aria-pressed="true"],
+.pane-toggle[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-bright);
 }
 
-.results-toolbar > button[aria-pressed="true"] > svg {
+.results-toolbar > button[aria-pressed="true"] > svg,
+.pane-toggle[aria-pressed="true"] > svg {
   color: var(--accent-bright);
 }
 
@@ -1218,6 +1224,11 @@ button.link {
   flex-shrink: 0;
 }
 
+/* A fixed column like count: as wide a box as an input's, text in the same place. */
+.group-fixed {
+  padding: calc(0.4rem + 1px) calc(0.5rem + 1px);
+}
+
 .filter-field {
   width: 13rem;
 }
@@ -1275,6 +1286,11 @@ button.link {
 
 .filter-switch-note {
   margin: 0;
+}
+
+/* The Side pane toggle, at the row's right end above Run. */
+.filter-mode-aside {
+  margin-left: auto;
 }
 
 .filter-text {
@@ -1479,6 +1495,11 @@ button.link {
   vertical-align: middle;
 }
 
+/* A row selects its group, shown in the side pane. */
+.groups-table tbody tr {
+  cursor: pointer;
+}
+
 .groups-table th:last-child,
 .groups-table td:last-child {
   width: 100%;
@@ -1513,6 +1534,8 @@ button.link {
 .json-block {
   border-bottom: 1px solid var(--border);
   padding: 0.3rem 1.25rem 0.6rem;
+  /* A click anywhere in the block opens its document. */
+  cursor: pointer;
 }
 
 .json-block-header {
@@ -1547,6 +1570,7 @@ button.link {
   background: var(--surface);
   display: flex;
   flex-direction: column;
+  container: detail / inline-size;
 }
 
 .detail[hidden] {
@@ -1584,6 +1608,11 @@ button.link {
   display: none;
 }
 
+/* A group as one object: shown, not edited. */
+.group-detail {
+  padding: 0.75rem 1rem;
+}
+
 /* The pane's tabs choose the page in front; the button at the end hides it. */
 .side-tabs {
   flex: none;
@@ -1599,9 +1628,11 @@ button.link {
   align-self: flex-end;
   gap: 0.25rem;
   margin-right: auto;
+  min-width: 0;
 }
 
 .side-tabs > button {
+  flex: none;
   margin-bottom: 0.2rem;
 }
 
@@ -1631,6 +1662,22 @@ button.link {
 
 .side-tabs [role="tab"][aria-selected="true"] svg {
   color: var(--accent);
+}
+
+/* A narrow pane keeps every tab's name and the hide button: the icons
+   beside the names go first. */
+@container detail (max-width: 27rem) {
+  .side-tabs {
+    padding-left: 0.5rem;
+  }
+
+  .side-tabs [role="tablist"] {
+    gap: 0;
+  }
+
+  .side-tabs [role="tab"] > svg {
+    display: none;
+  }
 }
 
 .detail-header {
@@ -1734,14 +1781,36 @@ button.danger-quiet {
 
 /* Document editor */
 
+/* The same box with and without the just-saved pill, so the word stays put. */
 .detail-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
   font-size: 0.88em;
   color: var(--muted);
+  transition:
+    background-color 0.4s,
+    color 0.4s;
 }
 
 .detail-status.modified {
   color: var(--warning);
   font-weight: 600;
+}
+
+/* Just saved: news for a few seconds, then the quiet status again. */
+.detail-status.saved {
+  color: var(--success);
+  background: var(--success-bg);
+  font-weight: 600;
+}
+
+.detail-status.saved > svg {
+  width: 1em;
+  height: 1em;
 }
 
 .editor-actions {
@@ -1906,6 +1975,26 @@ button.danger-quiet {
   margin: 0;
   padding: 0.5rem 1.25rem;
   border-bottom: 1px solid var(--border);
+}
+
+/* After a group's Show documents: the way back to the groups. */
+.back-note {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+
+.back-note button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.back-note button.link > svg {
+  width: 1em;
+  height: 1em;
 }
 
 .status-live {

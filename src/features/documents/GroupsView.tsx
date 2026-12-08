@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { Play } from "lucide-react";
 import { ErrorNotice } from "../../components/ErrorNotice";
 import { Select } from "../../components/Select";
 import type {
@@ -7,6 +15,7 @@ import type {
   FilterInput,
   GroupColumn,
   GroupResult,
+  GroupRow,
   GroupSort,
 } from "../../ipc/types";
 import { isEmptyFilter } from "./filter";
@@ -50,9 +59,12 @@ interface Column {
 interface Props {
   groups: Groups;
   /** Lists a group's documents: the filter and an `eq` per group field. */
-  onShowDocuments: (filter: FilterInput) => void;
+  onShowDocuments: (filter: FilterInput, group: string) => void;
   /** Run groups: the filter as typed, with these settings. */
   onRun: (settings: GroupSettings) => void;
+  /** The selected group's position on the page, shown in the side pane. */
+  selected: number | null;
+  onSelect: (index: number) => void;
   /** Kept current with the settings as set, so the filter's Run can group too. */
   settingsRef: RefObject<GroupSettings | null>;
 }
@@ -61,7 +73,14 @@ interface Props {
  * The documents the filter finds, counted by group (trunkdb SPEC §107).
  * trunkdb groups, counts and sorts them; nothing is reordered here.
  */
-export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Props) {
+export function GroupsView({
+  groups,
+  onShowDocuments,
+  onRun,
+  settingsRef,
+  selected,
+  onSelect,
+}: Props) {
   // Suggestions from the collection's documents.
   const paths = useFieldPaths();
   const { result, applied, loading, error } = groups;
@@ -187,7 +206,9 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
         <ol className="filter-rows">
           <li className="filter-row">
             <span className="filter-joiner">Columns</span>
-            <span>count</span>
+            {/* Always counted; boxed like the fields around it, without
+                their border, so its word starts where theirs do. */}
+            <span className="group-fixed">count</span>
           </li>
           {columns.map((column, index) => {
             const n = index + 1;
@@ -305,8 +326,11 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
           </button>
           <span className="filter-run">
             {loading && <span className="muted">Grouping…</span>}
-            <button type="submit" className="primary">
-              Run groups
+            {/* The same action as the filter's Run, so the same face; its
+                name tells the two apart. */}
+            <button type="submit" className="primary" aria-label="Run groups">
+              <Play aria-hidden="true" />
+              Run
             </button>
           </span>
         </div>
@@ -317,7 +341,7 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
       <div className="results" aria-busy={loading}>
         {result === null ? (
           <p className="state muted">
-            {loading ? "Grouping documents…" : "Choose how to group and press Run groups."}
+            {loading ? "Grouping documents…" : "Choose how to group and press Run."}
           </p>
         ) : result.total === 0 ? (
           <p className="state muted" role="status">
@@ -331,6 +355,8 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
             sort={applied?.settings.sort ?? null}
             onSort={(sort) => rerun({ sort })}
             onShowDocuments={onShowDocuments}
+            selected={selected}
+            onSelect={onSelect}
           />
         )}
       </div>
@@ -356,6 +382,18 @@ function CellValue({ cell }: { cell: Cell }) {
   );
 }
 
+/** A group in words, for the way back to it: `status = "done", tenant = "t1"`. */
+export function groupWords(result: GroupResult, row: GroupRow): string {
+  return result.columns
+    .flatMap((column, at) => {
+      const cell = row.cells[at];
+      if (!column.group || cell === undefined) return [];
+      const value = cell.kind === "string" ? JSON.stringify(cell.preview) : cell.preview;
+      return [`${column.label} = ${value}`];
+    })
+    .join(", ");
+}
+
 /** Right-aligned: the computed columns, except a value taken from a document. */
 function isNumeric(column: GroupColumn): boolean {
   return !column.group && column.kind !== null && !isOrdered(column.kind);
@@ -372,12 +410,26 @@ function GroupTable({
   sort,
   onSort,
   onShowDocuments,
+  selected,
+  onSelect,
 }: {
   result: GroupResult;
   sort: GroupSort | null;
   onSort: (sort: GroupSort) => void;
-  onShowDocuments: (filter: FilterInput) => void;
+  onShowDocuments: (filter: FilterInput, group: string) => void;
+  selected: number | null;
+  onSelect: (index: number) => void;
 }) {
+  // A row selects its group; its Show documents button does its own.
+  const fromButton = (event: { target: EventTarget }) =>
+    event.target instanceof Element && event.target.closest("button") !== null;
+  const onKey = (event: KeyboardEvent, index: number) => {
+    if (fromButton(event)) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelect(index);
+    }
+  };
   return (
     <div className="table-scroll">
       <table className="results-table groups-table" aria-label="Groups">
@@ -419,7 +471,14 @@ function GroupTable({
         </thead>
         <tbody>
           {result.rows.map((row, index) => (
-            <tr key={index}>
+            <tr
+              key={index}
+              tabIndex={0}
+              aria-selected={index === selected}
+              className={index === selected ? "selected" : undefined}
+              onClick={(event) => !fromButton(event) && onSelect(index)}
+              onKeyDown={(event) => onKey(event, index)}
+            >
               {row.cells.map((cell, at) => (
                 <td
                   key={at}
@@ -443,7 +502,10 @@ function GroupTable({
                     title={row.no_documents ?? "List the documents of this group"}
                     aria-label={`Show documents of group ${result.page * result.page_size + index + 1}`}
                     aria-description={row.no_documents ?? undefined}
-                    onClick={() => row.documents !== null && onShowDocuments(row.documents)}
+                    onClick={() =>
+                      row.documents !== null &&
+                      onShowDocuments(row.documents, groupWords(result, row))
+                    }
                   >
                     Show documents
                   </button>

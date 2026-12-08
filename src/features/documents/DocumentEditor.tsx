@@ -1,4 +1,4 @@
-import { Save, Trash2 } from "lucide-react";
+import { Check, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ErrorNotice } from "../../components/ErrorNotice";
@@ -14,16 +14,30 @@ interface Props {
   hidden?: boolean;
 }
 
+/** How long a save is shown as news. */
+const SAVED_NOTICE_MS = 3000;
+
 /** The document being edited, beside the list it was opened from. */
 export function DocumentEditor({ collection, editor, readOnly, hidden = false }: Props) {
   const { draft, dirty, saving, error } = editor;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const save = editor.save;
 
-  // Cmd+S saves wherever the focus is while an editor is open. Escape is
+  // A save is announced for a few seconds, then the status rests.
+  const savedAt = draft?.savedAt ?? null;
+  const [quietAfter, setQuietAfter] = useState<number | null>(null);
+  useEffect(() => {
+    if (savedAt === null) return;
+    const timer = window.setTimeout(() => setQuietAfter(savedAt), SAVED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [savedAt]);
+  const justSaved = savedAt !== null && quietAfter !== savedAt;
+
+  // Cmd+S saves wherever the focus is while the editor is in view; a
+  // draft behind another tab or page is never saved unseen. Escape is
   // deliberately not bound: it must never drop modified text.
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || hidden) return;
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -32,7 +46,7 @@ export function DocumentEditor({ collection, editor, readOnly, hidden = false }:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, readOnly]);
+  }, [save, readOnly, hidden]);
 
   if (draft === null) return null;
   const isNew = draft.id === null;
@@ -44,7 +58,11 @@ export function DocumentEditor({ collection, editor, readOnly, hidden = false }:
         ? "Modified"
         : isNew
           ? "Not saved yet"
-          : "Saved";
+          : // Only a save here says Saved: a document just opened says nothing.
+            savedAt !== null
+            ? "Saved"
+            : "";
+  const announcing = justSaved && status === "Saved";
 
   return (
     <aside className="side-page" aria-label="Document editor" hidden={hidden}>
@@ -59,7 +77,13 @@ export function DocumentEditor({ collection, editor, readOnly, hidden = false }:
             </code>
           )}
         </div>
-        <span className={dirty ? "detail-status modified" : "detail-status"} role="status">
+        <span
+          className={
+            dirty ? "detail-status modified" : announcing ? "detail-status saved" : "detail-status"
+          }
+          role="status"
+        >
+          {announcing && <Check aria-hidden="true" />}
           {status}
         </span>
       </header>

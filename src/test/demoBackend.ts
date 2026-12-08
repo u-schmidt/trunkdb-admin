@@ -3,6 +3,7 @@ import type {
   Cell,
   ConditionInput,
   FilterInput,
+  GroupColumn,
   GroupRequest,
   GroupRow,
   Overview,
@@ -556,8 +557,15 @@ export function demoBackend(): Backend {
             return { kind: column.kind === "avg" ? "float" : "int", preview: String(value) };
           });
           const drillable = values.every((v) => v.kind !== "array" && v.kind !== "object");
+          const cells: Cell[] = [
+            ...values,
+            { kind: "int", preview: String(members.length) },
+            ...columns,
+          ];
           return {
-            cells: [...values, { kind: "int", preview: String(members.length) }, ...columns],
+            cells,
+            json: demoGroupJson(groupColumnsOf(request), cells),
+            key,
             documents: drillable ? drill(request, values) : null,
             no_documents: drillable
               ? null
@@ -859,4 +867,41 @@ export function demoBackend(): Backend {
       });
     },
   };
+}
+
+/**
+ * A group's object as the backend shows it: `group` with each group
+ * field's value at its path, then each column under its label. Sample
+ * data only: built from the previews, which the real backend never does.
+ */
+function demoGroupJson(columns: GroupColumn[], cells: Cell[]): string {
+  const valueOf = (cell: Cell | undefined): unknown => {
+    if (cell === undefined || cell.kind === "null") return null;
+    if (cell.kind === "string") return cell.preview;
+    if (cell.kind === "int" || cell.kind === "float" || cell.kind === "bool") {
+      return JSON.parse(cell.preview) as unknown;
+    }
+    return cell.preview;
+  };
+  const group: Record<string, unknown> = {};
+  const shown: Record<string, unknown> = { group };
+  columns.forEach((column, at) => {
+    if (column.group) {
+      const steps = column.label.split(".");
+      let into = group;
+      for (const step of steps.slice(0, -1)) {
+        const next = into[step];
+        into = (into[step] = typeof next === "object" && next !== null ? next : {}) as Record<
+          string,
+          unknown
+        >;
+      }
+      into[steps[steps.length - 1] ?? column.label] = valueOf(cells[at]);
+    } else {
+      let name = column.label;
+      for (let n = 2; name in shown; n++) name = `${column.label} (${n})`;
+      shown[name] = valueOf(cells[at]);
+    }
+  });
+  return JSON.stringify(shown, null, 2);
 }
