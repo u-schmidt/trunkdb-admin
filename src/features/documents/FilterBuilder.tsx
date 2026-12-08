@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { Select } from "../../components/Select";
@@ -124,6 +125,8 @@ interface Props {
   mistake?: FilterMistake | null;
   /** false hides the sort, which the groups don't use: they sort by their own headers. */
   sortable?: boolean;
+  /** Shown at the right end of the Rows | Text row, such as the Side pane toggle. */
+  aside?: ReactNode;
 }
 
 type Shape = "value" | "values" | "kind" | "age" | "none";
@@ -233,6 +236,7 @@ export function FilterBuilder({
   mistake = null,
   draftRef,
   sortable = true,
+  aside = null,
 }: Props) {
   const backend = useBackend();
   const fields = useFieldPaths();
@@ -426,6 +430,7 @@ export function FilterBuilder({
             {switchNote}
           </p>
         )}
+        {aside !== null && <div className="filter-mode-aside">{aside}</div>}
       </div>
 
       {mode === "text" ? (

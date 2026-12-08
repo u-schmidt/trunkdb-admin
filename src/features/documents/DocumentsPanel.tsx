@@ -374,6 +374,20 @@ export function DocumentsPanel({
           appliedFilter={applied.filter}
           sort={requested.sort}
           onRun={(next) => runAll(next, grouped ? groupSettingsRef.current : null)}
+          aside={
+            // At the end of the filter's top row: room there in every
+            // view, and right above the list and the pane it opens.
+            <button
+              type="button"
+              className="pane-toggle"
+              aria-pressed={paneOpen}
+              onClick={() => showPane(!paneOpen)}
+              title="The document, Explain and Statement, beside the list"
+            >
+              <PanelRight aria-hidden="true" />
+              Side pane
+            </button>
+          }
           draftRef={draftRef}
           onSort={sortBy}
           loaded={loaded}
@@ -457,15 +471,6 @@ export function DocumentsPanel({
           <button type="button" onClick={refresh} disabled={loading}>
             <RefreshCw aria-hidden="true" />
             Refresh
-          </button>
-          <button
-            type="button"
-            aria-pressed={paneOpen}
-            onClick={() => showPane(!paneOpen)}
-            title="The document, Explain and Statement, beside the list"
-          >
-            <PanelRight aria-hidden="true" />
-            Side pane
           </button>
         </div>
         {choosing && view === "table" && (

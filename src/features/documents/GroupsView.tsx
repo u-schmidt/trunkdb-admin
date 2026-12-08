@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { Play } from "lucide-react";
 import { ErrorNotice } from "../../components/ErrorNotice";
 import { Select } from "../../components/Select";
 import type {
@@ -187,7 +188,9 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
         <ol className="filter-rows">
           <li className="filter-row">
             <span className="filter-joiner">Columns</span>
-            <span>count</span>
+            {/* Always counted; boxed like the fields around it, without
+                their border, so its word starts where theirs do. */}
+            <span className="group-fixed">count</span>
           </li>
           {columns.map((column, index) => {
             const n = index + 1;
@@ -305,8 +308,11 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
           </button>
           <span className="filter-run">
             {loading && <span className="muted">Grouping…</span>}
-            <button type="submit" className="primary">
-              Run groups
+            {/* The same action as the filter's Run, so the same face; its
+                name tells the two apart. */}
+            <button type="submit" className="primary" aria-label="Run groups">
+              <Play aria-hidden="true" />
+              Run
             </button>
           </span>
         </div>
@@ -317,7 +323,7 @@ export function GroupsView({ groups, onShowDocuments, onRun, settingsRef }: Prop
       <div className="results" aria-busy={loading}>
         {result === null ? (
           <p className="state muted">
-            {loading ? "Grouping documents…" : "Choose how to group and press Run groups."}
+            {loading ? "Grouping documents…" : "Choose how to group and press Run."}
           </p>
         ) : result.total === 0 ? (
           <p className="state muted" role="status">

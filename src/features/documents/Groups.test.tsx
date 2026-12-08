@@ -78,7 +78,7 @@ describe("groups", () => {
   it("groups nothing until Run, then sends the filter's conditions, fields and columns", async () => {
     const backend = backendWith();
     const user = await openGroups(backend);
-    expect(screen.getByText("Choose how to group and press Run groups.")).toBeInTheDocument();
+    expect(screen.getByText("Choose how to group and press Run.")).toBeInTheDocument();
     expect(backend.collectionGroups).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText("Group field 1"), "status");

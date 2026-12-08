@@ -18,6 +18,8 @@ export interface Draft {
   revision: number;
   /** After a save: the document no longer satisfies the list's filter. */
   outsideFilter: boolean;
+  /** When it was last saved in this editor; null: opened, not saved since. */
+  savedAt: number | null;
 }
 
 export interface DocumentDraft {
@@ -74,9 +76,19 @@ export function useDocumentDraft({
 
   const dirty = draft !== null && draft.text !== draft.savedText;
 
-  const load = useCallback((id: string | null, text: string, outsideFilter = false) => {
-    setDraft({ id, savedText: text, text, revision: ++revisions.current, outsideFilter });
-  }, []);
+  const load = useCallback(
+    (id: string | null, text: string, outsideFilter = false, savedAt: number | null = null) => {
+      setDraft({
+        id,
+        savedText: text,
+        text,
+        revision: ++revisions.current,
+        outsideFilter,
+        savedAt,
+      });
+    },
+    [],
+  );
 
   const close = useCallback(() => {
     newestOpen.current++;
@@ -132,7 +144,7 @@ export function useDocumentDraft({
         filter,
       });
       // The editor shows what is stored now, not what was typed.
-      load(saved.document.id, saved.document.json, !saved.matches_filter);
+      load(saved.document.id, saved.document.json, !saved.matches_filter, Date.now());
       onWritten();
       return true;
     } catch (thrown) {
@@ -165,7 +177,7 @@ export function useDocumentDraft({
     if (draft.id === null) close();
     else {
       setError(null);
-      load(draft.id, draft.savedText, draft.outsideFilter);
+      load(draft.id, draft.savedText, draft.outsideFilter, draft.savedAt);
     }
   }, [draft, load, close]);
 
