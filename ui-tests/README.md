@@ -32,8 +32,9 @@ Many tests reach beyond the page — the open and save panels, the menu bar,
 Accessibility and Screen Recording); the tests about how something looks
 need a vision model as well (`groundwork init --vision-model …`).
 Some tests check the database afterwards with the app's pinned trunkdb CLI
-(`npm run test:cli` in the repository builds it): `trunkdb info` says it is in use while
-the app has it open, `trunkdb count` sees what a save or quit left. A run brings the app to the
+(`npm run test:cli` in the repository builds it): `trunkdb info` reads beside the
+open app (other processes may read since trunkdb 0.40) while `trunkdb compact`, which
+needs the writer's lock, says it is in use; `trunkdb count` sees what a save or quit left. A run brings the app to the
 front and types into it, and the copy/paste test writes the clipboard.
 
 ```bash
