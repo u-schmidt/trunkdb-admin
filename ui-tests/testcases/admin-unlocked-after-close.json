@@ -7,6 +7,10 @@
   ],
   "after": [
     {
+      "run": "../target/pinned-cli/bin/trunkdb compact \"$GROUNDWORK_RUN_DIR/sample.trunkdb\"",
+      "exitCode": 0
+    },
+    {
       "run": "../target/pinned-cli/bin/trunkdb info \"$GROUNDWORK_RUN_DIR/sample.trunkdb\"",
       "outputContains": "people"
     }
