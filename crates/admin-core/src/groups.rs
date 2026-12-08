@@ -94,6 +94,10 @@ pub struct GroupColumn {
 pub struct GroupRow {
     /// One per column, in column order.
     pub cells: Vec<Cell>,
+    /// The group's values, exactly: compact tagged JSON of an array, one
+    /// per group field. Tells groups apart where their previews, which
+    /// are shortened, can't.
+    pub key: String,
     /// The group as one object, pretty tagged JSON: `group` holds each
     /// group field's value at its path, then each column follows under
     /// its label. Shown, never stored or parsed.
@@ -363,9 +367,12 @@ impl Session {
                     Err(why) => (None, Some(why)),
                 };
                 let json = format!("{:#}", shown(&built.columns, &values, groups));
+                let key = Document::Array(values[..groups].iter().map(|v| (*v).clone()).collect())
+                    .to_string();
                 GroupRow {
                     cells: values.into_iter().map(Cell::new).collect(),
                     json,
+                    key,
                     documents,
                     no_documents,
                 }

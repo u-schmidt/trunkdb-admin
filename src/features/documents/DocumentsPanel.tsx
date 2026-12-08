@@ -499,7 +499,9 @@ export function DocumentsPanel({
               Live updates
             </button>
           )}
-          {canMutate && (
+          {/* Not in Groups: the side pane shows the group there, so a new
+              draft would open out of sight. */}
+          {canMutate && !grouped && (
             <button type="button" onClick={newDocument}>
               <Plus aria-hidden="true" />
               New document
@@ -700,9 +702,11 @@ export function DocumentsPanel({
   );
 }
 
-/** A group's identity across results: its group fields and their values. */
+/**
+ * A group's identity across results: its group fields, and its values as
+ * the backend keys them, exactly (previews are shortened).
+ */
 function groupKeyOf(result: GroupResult, row: GroupRow): string {
-  return JSON.stringify(
-    result.columns.flatMap((column, at) => (column.group ? [[column.label, row.cells[at]]] : [])),
-  );
+  const fields = result.columns.filter((column) => column.group).map((column) => column.label);
+  return JSON.stringify([fields, row.key]);
 }

@@ -128,6 +128,7 @@ export function groupRow(request: GroupRequest, values: string[], count: number)
     })(),
     no_documents: null,
     json: groupJson(request.group_by, values, count),
+    key: JSON.stringify(values),
   };
 }
 

@@ -167,6 +167,27 @@ describe("editing a document", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
   });
 
+  it("saves with Cmd+S only while the editor is in view, and makes no draft in Groups", async () => {
+    const backend = shopBackend();
+    const user = await openPeople(backend);
+    await modify(user);
+
+    // Behind another tab of the pane, and behind the Groups view's group.
+    await user.click(screen.getByRole("tab", { name: "Explain" }));
+    await user.keyboard("{Meta>}s{/Meta}");
+    await user.click(screen.getByRole("button", { name: "Groups" }));
+    await user.click(screen.getByRole("tab", { name: "Group" }));
+    await user.keyboard("{Meta>}s{/Meta}");
+    expect(backend.documentSave).not.toHaveBeenCalled();
+    // The pane shows a group here, so a new draft would open out of sight.
+    expect(screen.queryByRole("button", { name: "New document" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "JSON" }));
+    expect(await screen.findByText("Modified")).toBeVisible();
+    await user.keyboard("{Meta>}s{/Meta}");
+    await waitFor(() => expect(backend.documentSave).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps the draft and explains when a save is refused", async () => {
     const backend = shopBackend({
       documentSave: vi.fn(async () => {

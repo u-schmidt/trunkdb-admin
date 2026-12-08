@@ -304,6 +304,35 @@ describe("groups", () => {
     expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("tells groups apart by their exact values, not their shortened previews", async () => {
+    const shortened = "x".repeat(120) + "\u2026";
+    const backend = backendWith({
+      collectionGroups: vi.fn(async (_session: string, request: GroupRequest) =>
+        groupsFor(
+          request,
+          ["a", "b"].map((end, n) => ({
+            ...groupRow(request, [shortened], 10 + n),
+            key: JSON.stringify(["x".repeat(130) + end]),
+            json: `{"group": "ends with ${end}"}`,
+          })),
+          2,
+        ),
+      ),
+    });
+    const user = await openGroups(backend);
+    await user.type(screen.getByLabelText("Group field 1"), "name");
+    await user.click(screen.getByRole("button", { name: "Run groups" }));
+    const table = await groupTable();
+
+    const second = bodyRows(table)[1];
+    if (second === undefined) throw new Error("no second group");
+    await user.click(within(second).getByText("11"));
+
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(bodyRows(table)[0]).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("complementary", { name: "Group" })).toHaveTextContent("ends with b");
+  });
+
   it("goes back to the groups as they were from a group's documents", async () => {
     const backend = backendWith();
     const user = await openGroups(backend);

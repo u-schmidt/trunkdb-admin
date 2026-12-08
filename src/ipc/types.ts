@@ -324,6 +324,11 @@ export interface GroupRow {
   /** Why `documents` is null. */
   no_documents: string | null;
   /**
+   * The group's values, exactly, as compact tagged JSON: tells groups apart
+   * where their previews, which are shortened, can't. Compared, never parsed.
+   */
+  key: string;
+  /**
    * The group as one object, pretty tagged JSON: `group` with each group
    * field's value at its path, then each column under its label. Shown,
    * never parsed.

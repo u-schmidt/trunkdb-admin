@@ -565,6 +565,7 @@ export function demoBackend(): Backend {
           return {
             cells,
             json: demoGroupJson(groupColumnsOf(request), cells),
+            key,
             documents: drillable ? drill(request, values) : null,
             no_documents: drillable
               ? null

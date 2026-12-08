@@ -33,10 +33,11 @@ export function DocumentEditor({ collection, editor, readOnly, hidden = false }:
   }, [savedAt]);
   const justSaved = savedAt !== null && quietAfter !== savedAt;
 
-  // Cmd+S saves wherever the focus is while an editor is open. Escape is
+  // Cmd+S saves wherever the focus is while the editor is in view; a
+  // draft behind another tab or page is never saved unseen. Escape is
   // deliberately not bound: it must never drop modified text.
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || hidden) return;
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -45,7 +46,7 @@ export function DocumentEditor({ collection, editor, readOnly, hidden = false }:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, readOnly]);
+  }, [save, readOnly, hidden]);
 
   if (draft === null) return null;
   const isNew = draft.id === null;
