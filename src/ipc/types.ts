@@ -323,6 +323,12 @@ export interface GroupRow {
   documents: FilterInput | null;
   /** Why `documents` is null. */
   no_documents: string | null;
+  /**
+   * The group as one object, pretty tagged JSON: `group` with each group
+   * field's value at its path, then each column under its label. Shown,
+   * never parsed.
+   */
+  json: string;
 }
 
 export interface GroupResult {

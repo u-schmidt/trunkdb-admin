@@ -1495,6 +1495,11 @@ button.link {
   vertical-align: middle;
 }
 
+/* A row selects its group, shown in the side pane. */
+.groups-table tbody tr {
+  cursor: pointer;
+}
+
 .groups-table th:last-child,
 .groups-table td:last-child {
   width: 100%;
@@ -1601,6 +1606,11 @@ button.link {
 
 .side-page[hidden] {
   display: none;
+}
+
+/* A group as one object: shown, not edited. */
+.group-detail {
+  padding: 0.75rem 1rem;
 }
 
 /* The pane's tabs choose the page in front; the button at the end hides it. */
@@ -1965,6 +1975,26 @@ button.danger-quiet {
   margin: 0;
   padding: 0.5rem 1.25rem;
   border-bottom: 1px solid var(--border);
+}
+
+/* After a group's Show documents: the way back to the groups. */
+.back-note {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+
+.back-note button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.back-note button.link > svg {
+  width: 1em;
+  height: 1em;
 }
 
 .status-live {

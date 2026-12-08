@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   Braces,
   CodeXml,
   Columns3,
@@ -22,6 +23,7 @@ import type {
   CollectionSummary,
   FilterInput,
   GroupResult,
+  GroupRow,
   QueryRequest,
   QueryResult,
   SortInput,
@@ -34,7 +36,8 @@ import { StatementPanel } from "./StatementPanel";
 import { useFieldPaths } from "../fields/FieldPathsContext";
 import { isEmptyFilter, sameFilter } from "./filter";
 import { FilterBuilder, type FilterDraft, type FilterMistake } from "./FilterBuilder";
-import { GroupsView } from "./GroupsView";
+import { GroupDetail } from "./GroupDetail";
+import { GroupsView, groupWords } from "./GroupsView";
 import { JsonResults } from "./JsonResults";
 import { Pager } from "./Pager";
 import { TableResults } from "./TableResults";
@@ -177,12 +180,46 @@ export function DocumentsPanel({
     if (settings !== null) runGroups({ settings, filter: draft.filter });
   };
 
-  // A filter a group's Show documents puts into the filter builder.
+  // A filter a group's Show documents puts into the filter builder, or
+  // the way back puts there again.
   const [loaded, setLoaded] = useState<{ id: number; filter: FilterInput } | null>(null);
-  const showDocuments = (filter: FilterInput) => {
+  const load = (filter: FilterInput) => {
     setLoaded((previous) => ({ id: (previous?.id ?? 0) + 1, filter }));
     query.apply({ ...requested, filter });
+  };
+  // The way back from a group's documents: the filter the groups were
+  // made from. Offered while the list still shows that group's documents.
+  const [back, setBack] = useState<{ to: FilterInput; shown: FilterInput; group: string } | null>(
+    null,
+  );
+  const showDocuments = (filter: FilterInput, group: string) => {
+    setBack({ to: groupsAsked?.filter ?? applied.filter, shown: filter, group });
+    load(filter);
     setView("table");
+  };
+  // The groups are still there, hidden: back shows them as they were.
+  const backToGroups = () => {
+    if (back === null) return;
+    setBack(null);
+    load(back.to);
+    setView("groups");
+  };
+  const offerBack = back !== null && !grouped && sameFilter(requested.filter, back.shown);
+
+  // The selected group, found again by its values in every new result.
+  const [groupKey, setGroupKey] = useState<string | null>(null);
+  const groupResult = groups.result;
+  const selectedGroup =
+    groupKey === null || groupResult === null
+      ? -1
+      : groupResult.rows.findIndex((row) => groupKeyOf(groupResult, row) === groupKey);
+  const shownGroup = selectedGroup >= 0 ? groupResult?.rows[selectedGroup] : undefined;
+  const selectGroup = (index: number) => {
+    const row = groupResult?.rows[index];
+    if (groupResult === null || row === undefined) return;
+    setGroupKey(groupKeyOf(groupResult, row));
+    setSidePage("document");
+    showPane(true);
   };
 
   /** The list's query for `page`, as the list sends it. */
@@ -394,6 +431,15 @@ export function DocumentsPanel({
           mistake={mistake}
           sortable={!grouped}
         />
+        {offerBack && (
+          <p className="back-note" role="note">
+            <span className="muted">The documents of the group {back.group}.</span>{" "}
+            <button type="button" className="link" onClick={backToGroups}>
+              <ArrowLeft aria-hidden="true" />
+              Back to groups
+            </button>
+          </p>
+        )}
         {!grouped && requested.hint !== null && (
           <p className="hint-note muted" role="note">
             Pages are read by {hintWords(requested.hint)}, a hint; the documents are the same with
@@ -502,6 +548,8 @@ export function DocumentsPanel({
               )
             }
             settingsRef={groupSettingsRef}
+            selected={selectedGroup >= 0 ? selectedGroup : null}
+            onSelect={selectGroup}
           />
         </div>
         {!grouped && (
@@ -549,9 +597,11 @@ export function DocumentsPanel({
                   <CodeXml aria-hidden="true" />
                 )}
                 {page === "document"
-                  ? draft?.id === null
-                    ? "New document"
-                    : "Document"
+                  ? grouped
+                    ? "Group"
+                    : draft?.id === null
+                      ? "New document"
+                      : "Document"
                   : page === "explain"
                     ? "Explain"
                     : "Statement"}
@@ -573,18 +623,18 @@ export function DocumentsPanel({
             collection={collection.name}
             editor={editor}
             readOnly={!canMutate}
-            hidden={sidePage !== "document"}
+            hidden={sidePage !== "document" || grouped}
           />
         ) : editor.opening ? (
           <aside
             className="side-page"
             aria-label="Document editor"
-            hidden={sidePage !== "document"}
+            hidden={sidePage !== "document" || grouped}
           >
             <p className="state muted">Loading document…</p>
           </aside>
         ) : (
-          <div className="side-page" hidden={sidePage !== "document"}>
+          <div className="side-page" hidden={sidePage !== "document" || grouped}>
             <p className="state muted">
               {canMutate
                 ? "Select a document in the list to see and edit it here, or make a new one."
@@ -592,6 +642,25 @@ export function DocumentsPanel({
             </p>
           </div>
         )}
+        {/* In the Groups view the first page shows the selected group; a
+            document draft waits behind it, untouched. */}
+        {grouped &&
+          sidePage === "document" &&
+          (groupResult !== null && shownGroup !== undefined ? (
+            <GroupDetail
+              row={shownGroup}
+              number={groupResult.page * groupResult.page_size + selectedGroup + 1}
+              total={groupResult.total}
+              words={groupWords(groupResult, shownGroup)}
+              onShowDocuments={showDocuments}
+            />
+          ) : (
+            <div className="side-page">
+              <p className="state muted">
+                Select a group in the table to see it here as one object.
+              </p>
+            </div>
+          ))}
         {sidePage === "explain" && (
           <div className="side-page">
             {explain.state.status !== "closed" ? (
@@ -628,5 +697,12 @@ export function DocumentsPanel({
         )}
       </div>
     </div>
+  );
+}
+
+/** A group's identity across results: its group fields and their values. */
+function groupKeyOf(result: GroupResult, row: GroupRow): string {
+  return JSON.stringify(
+    result.columns.flatMap((column, at) => (column.group ? [[column.label, row.cells[at]]] : [])),
   );
 }

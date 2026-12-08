@@ -266,6 +266,86 @@ describe("groups", () => {
     expect(screen.queryByText("Not applied yet")).not.toBeInTheDocument();
   });
 
+  it("shows a selected group as one object in the side pane, its documents one click away", async () => {
+    const backend = backendWith();
+    const user = await openGroups(backend);
+    await user.type(screen.getByLabelText("Group field 1"), "status");
+    await user.click(screen.getByRole("button", { name: "Run groups" }));
+    const table = await groupTable();
+
+    const row = bodyRows(table)[1];
+    if (row === undefined) throw new Error("no second group");
+    await user.click(within(row).getByText('"queued"'));
+
+    expect(row).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Group" })).toHaveAttribute("aria-selected", "true");
+    const pane = screen.getByRole("complementary", { name: "Group" });
+    expect(pane).toHaveTextContent("2 of 3");
+    expect(pane).toHaveTextContent(/"group":\s*\{\s*"status":\s*"queued"\s*\},\s*"count":\s*120/);
+    // Nothing to edit or save in a group.
+    expect(within(pane).queryByRole("textbox")).toBeNull();
+    expect(within(pane).queryByRole("button", { name: "Save" })).toBeNull();
+
+    // The keyboard selects too.
+    bodyRows(table)[2]?.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("complementary", { name: "Group" })).toHaveTextContent("3 of 3");
+
+    await user.click(
+      within(screen.getByRole("complementary", { name: "Group" })).getByRole("button", {
+        name: "Show documents",
+      }),
+    );
+    expect(lastQuery(backend)).toMatchObject({
+      filter: {
+        rows: [{ field: "status", operator: "eq", value: { type: "string", text: "running" } }],
+      },
+    });
+    expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("goes back to the groups as they were from a group's documents", async () => {
+    const backend = backendWith();
+    const user = await openGroups(backend);
+    await user.type(screen.getByLabelText("Group field 1"), "status");
+    await user.click(screen.getByRole("button", { name: "Run groups" }));
+    await groupTable();
+    const made = groupRequests(backend).length;
+
+    await user.click(screen.getByRole("button", { name: "Show documents of group 2" }));
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent('The documents of the group status = "queued".');
+
+    await user.click(within(note).getByRole("button", { name: "Back to groups" }));
+
+    expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-pressed", "true");
+    // The filter as the groups were made from it, and the same groups:
+    // shown again, not made again.
+    expect(screen.queryByLabelText("Condition 1 field path")).toBeNull();
+    await waitFor(() => expect(lastQuery(backend)).toMatchObject({ filter: { rows: [] } }));
+    expect(groupRequests(backend)).toHaveLength(made);
+    expect(bodyRows(await groupTable())).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Back to groups" })).toBeNull();
+  });
+
+  it("offers the way back only while the list shows the group's documents", async () => {
+    const backend = backendWith();
+    const user = await openGroups(backend);
+    await user.type(screen.getByLabelText("Group field 1"), "status");
+    await user.click(screen.getByRole("button", { name: "Run groups" }));
+    await groupTable();
+    await user.click(screen.getByRole("button", { name: "Show documents of group 2" }));
+    expect(await screen.findByRole("button", { name: "Back to groups" })).toBeVisible();
+
+    await user.clear(screen.getByLabelText("Condition 1 value"));
+    await user.type(screen.getByLabelText("Condition 1 value"), "done");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Back to groups" })).toBeNull(),
+    );
+  });
+
   it("is made again from the filter when it changes, and keeps its settings across views", async () => {
     const backend = backendWith();
     const user = await openGroups(backend);

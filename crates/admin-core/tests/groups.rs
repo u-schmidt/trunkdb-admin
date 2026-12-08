@@ -752,3 +752,41 @@ fn unwound_arrays_group_their_elements_and_find_their_documents() {
     let error = fixture.session.groups(&asked).expect_err("twice");
     assert!(error.message.starts_with("Unwind 2:"), "{}", error.message);
 }
+
+#[test]
+fn each_group_is_shown_as_one_object_under_its_labels() {
+    let fixture = Fixture::new();
+    fixture.insert(
+        "people",
+        &[
+            r#"{"address": {"city": "Bonn", "zip": "53111"}, "age": 30, "seen": {"$date": "2026-01-02T00:00:00Z"}}"#,
+            r#"{"address": {"city": "Bonn", "zip": "53111"}, "age": 9007199254740993, "seen": {"$date": "2026-03-04T00:00:00Z"}}"#,
+        ],
+    );
+    let mut asked = request("people", &["address.city", "address.zip"]);
+    asked.columns = vec![
+        column(ColumnKind::Max, "age"),
+        column(ColumnKind::Max, "age"),
+        column(ColumnKind::Min, "seen"),
+    ];
+    let result = fixture.session.groups(&asked).unwrap();
+    // The group fields share their objects; a label shown twice is
+    // numbered; a date stays tagged and a big number keeps its digits.
+    assert_eq!(
+        result.rows[0].json,
+        r#"{
+  "group": {
+    "address": {
+      "city": "Bonn",
+      "zip": "53111"
+    }
+  },
+  "count": 2,
+  "max age": 9007199254740993,
+  "max age (2)": 9007199254740993,
+  "min seen": {
+    "$date": "2026-01-02T00:00:00Z"
+  }
+}"#
+    );
+}

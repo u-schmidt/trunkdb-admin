@@ -10,8 +10,8 @@ use crate::query::{Cell, ConditionInput, FilterInput, Operator, ValueInput};
 use crate::session::Session;
 use crate::statement::rust_str;
 use serde::{Deserialize, Serialize};
-use trunkdb::Document;
 use trunkdb::query::{Aggregate, Condition, Filter};
+use trunkdb::{Document, Map};
 
 /// What a column says about its group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -94,6 +94,10 @@ pub struct GroupColumn {
 pub struct GroupRow {
     /// One per column, in column order.
     pub cells: Vec<Cell>,
+    /// The group as one object, pretty tagged JSON: `group` holds each
+    /// group field's value at its path, then each column follows under
+    /// its label. Shown, never stored or parsed.
+    pub json: String,
     /// The filter's conditions and an `eq` per group field: the documents
     /// counted in this group, exactly, as rows or as text like the
     /// request's filter. None where a value can't be one.
@@ -358,8 +362,10 @@ impl Session {
                     Ok(conditions) => (Some(conditions), None),
                     Err(why) => (None, Some(why)),
                 };
+                let json = format!("{:#}", shown(&built.columns, &values, groups));
                 GroupRow {
                     cells: values.into_iter().map(Cell::new).collect(),
+                    json,
                     documents,
                     no_documents,
                 }
@@ -427,6 +433,50 @@ fn unwound_paths(unwind: &[String], fields: &[String]) -> Result<Vec<String>, St
 }
 
 /// The value at a dotted `path` of a row; a row holds every one.
+/// A group as it is shown: `{"group": {...}, "<label>": value, ...}`.
+/// trunkdb names the columns `#0`, `#1`...; their labels say what they
+/// are. A label shown twice gets ` (2)`, ` (3)`... after it.
+fn shown(columns: &[GroupColumn], values: &[&Document], groups: usize) -> Document {
+    let mut group = Map::new();
+    for (column, value) in columns[..groups].iter().zip(values) {
+        insert_at(&mut group, &column.label, (*value).clone());
+    }
+    let mut object = Map::new();
+    object.insert("group".to_string(), Document::Object(group));
+    for (column, value) in columns[groups..].iter().zip(&values[groups..]) {
+        let mut name = column.label.clone();
+        let mut n = 1;
+        while object.contains_key(&name) {
+            n += 1;
+            name = format!("{} ({n})", column.label);
+        }
+        object.insert(name, (*value).clone());
+    }
+    Document::Object(object)
+}
+
+/// Puts `value` at a dotted path, making the objects on the way.
+fn insert_at(map: &mut Map, path: &str, value: Document) {
+    match path.split_once('.') {
+        None => {
+            map.insert(path.to_string(), value);
+        }
+        Some((first, rest)) => {
+            let inner = map
+                .get_mut(first)
+                .filter(|inner| matches!(inner, Document::Object(_)));
+            match inner {
+                Some(Document::Object(inner)) => insert_at(inner, rest, value),
+                _ => {
+                    let mut inner = Map::new();
+                    insert_at(&mut inner, rest, value);
+                    map.insert(first.to_string(), Document::Object(inner));
+                }
+            }
+        }
+    }
+}
+
 fn value_at<'a>(row: &'a Document, path: &str) -> &'a Document {
     const NULL: &Document = &Document::Null;
     let mut value = row;

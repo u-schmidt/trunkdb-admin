@@ -127,7 +127,16 @@ export function groupRow(request: GroupRequest, values: string[], count: number)
       return { text: filter.text === "" ? extra : `(${filter.text}) and ${extra}` };
     })(),
     no_documents: null,
+    json: groupJson(request.group_by, values, count),
   };
+}
+
+/** A group's object as the backend prints it, for string group values and a count. */
+export function groupJson(groupBy: string[], values: string[], count: number): string {
+  const group = groupBy
+    .map((field, n) => `    ${JSON.stringify(field)}: ${JSON.stringify(values[n] ?? "")}`)
+    .join(",\n");
+  return `{\n  "group": {\n${group}\n  },\n  "count": ${count}\n}`;
 }
 
 /** The answer to `request` holding `rows`, as one page of `total` groups. */
