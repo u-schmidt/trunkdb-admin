@@ -670,7 +670,7 @@ export function DocumentsPanel({
                 state={explain.state}
                 sortField={applied.sort.field}
                 grouped={grouped}
-                groupFields={groupsAsked?.settings.groupBy ?? []}
+                groups={groupsAsked?.settings ?? null}
                 indexes={collection.indexes}
                 hint={applied.hint}
                 onHint={query.setHint}
