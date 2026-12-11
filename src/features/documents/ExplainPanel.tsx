@@ -1,5 +1,9 @@
 import type { AlternativeReport, ExplainReport, HintInput, IndexSummary } from "../../ipc/types";
 import type { ExplainState } from "./useExplain";
+import type { GroupSettings } from "./useGroups";
+
+/** What the groups explained were made of. */
+export type GroupShape = Pick<GroupSettings, "unwind" | "groupBy" | "columns">;
 
 interface Props {
   state: Exclude<ExplainState, { status: "closed" }>;
@@ -7,8 +11,8 @@ interface Props {
   sortField: string;
   /** Set when the groups are explained rather than a page of documents. */
   grouped: boolean;
-  /** The group fields of the groups shown. */
-  groupFields: string[];
+  /** How the groups shown were made; null before the first Run. */
+  groups: GroupShape | null;
   indexes: IndexSummary[];
   /** The list's hint; null: trunkdb's choice. */
   hint: HintInput | null;
@@ -19,15 +23,7 @@ interface Props {
 const count = (n: number) => n.toLocaleString("en");
 
 /** How trunkdb read the page shown (trunkdb SPEC §94), or made the groups (§107.6). */
-export function ExplainPanel({
-  state,
-  sortField,
-  grouped,
-  groupFields,
-  indexes,
-  hint,
-  onHint,
-}: Props) {
+export function ExplainPanel({ state, sortField, grouped, groups, indexes, hint, onHint }: Props) {
   const answer =
     state.status === "loaded" ? state.report : state.status === "loading" ? state.previous : null;
   // While a switch between list and groups loads, the other's answer isn't shown.
@@ -67,7 +63,12 @@ export function ExplainPanel({
       ) : (
         <div className={state.status === "loading" ? "explain-body explain-stale" : "explain-body"}>
           {report.groups !== null ? (
-            <GroupsReportView report={report} groups={report.groups} groupFields={groupFields} />
+            <GroupsReportView
+              report={report}
+              groups={report.groups}
+              shape={groups}
+              indexes={indexes}
+            />
           ) : (
             <ExplainReportView
               report={report}
@@ -266,11 +267,13 @@ function ReadsTable({ report }: { report: ExplainReport }) {
 function GroupsReportView({
   report,
   groups,
-  groupFields,
+  shape,
+  indexes,
 }: {
   report: ExplainReport;
   groups: number;
-  groupFields: string[];
+  shape: GroupShape | null;
+  indexes: IndexSummary[];
 }) {
   const ms = (report.elapsed_micros / 1000).toLocaleString("en", { maximumFractionDigits: 1 });
   const first = report.reads[0]?.index ?? "";
@@ -282,7 +285,7 @@ function GroupsReportView({
   return (
     <>
       <p>{plan}</p>
-      <p>{entriesText(report, groupFields)}</p>
+      <p>{entriesText(report, shape, indexes)}</p>
       {missed !== null && <p>{missed}</p>}
       <dl className="facts">
         <dt>Index entries read</dt>
@@ -304,7 +307,11 @@ function GroupsReportView({
 }
 
 /** Whether the index entries answered (trunkdb SPEC §107.5), and if not, what could. */
-function entriesText(report: ExplainReport, groupFields: string[]): string {
+function entriesText(
+  report: ExplainReport,
+  shape: GroupShape | null,
+  indexes: IndexSummary[],
+): string {
   const { from_entries: entries, documents_matched: matched, documents_examined: read } = report;
   if (entries > 0 && read === 0) {
     return "Counted from the index entries: no document was read.";
@@ -314,10 +321,51 @@ function entriesText(report: ExplainReport, groupFields: string[]): string {
     return `${count(entries)} of ${count(matched)} matches were counted from their index entries; ${count(read)} ${documents} read for the rest and for values the index does not hold exactly.`;
   }
   const every = "Every matching document was read to be counted.";
-  if (report.plan !== "scan" || groupFields.length === 0) return every;
-  const name =
-    groupFields.length === 1 ? `“${groupFields[0] ?? ""}”` : `(${groupFields.join(", ")})`;
-  return `${every} An index on ${name} could let trunkdb count from its entries instead, without reading documents (not for sums).`;
+  if (report.plan !== "scan" || shape === null || shape.groupBy.length === 0) return every;
+  const needed = documentsNeeded(shape);
+  if (needed !== null) return `${every} ${needed}`;
+  // Every group and column path must be one of the index's fields (§107.5, §126.4).
+  const fields = [
+    ...new Set([
+      ...shape.groupBy,
+      ...shape.columns.filter((column) => column.kind !== "count").map((column) => column.field),
+    ]),
+  ];
+  const holding = indexes.find((index) => fields.every((field) => index.fields.includes(field)));
+  if (holding !== undefined) {
+    return `${every} The index on ${fieldsName(holding.fields)} holds these fields, but trunkdb counts from an index's entries only where they hold every match and decide the filter.`;
+  }
+  const conditions = shape.columns.some((column) => column.condition.trim() !== "")
+    ? " and the fields of the column conditions"
+    : "";
+  return `${every} An index on ${fieldsName(fields)}${conditions} could let trunkdb count from its entries instead, without reading documents.`;
+}
+
+/** Why these groups read their documents whatever the indexes, if they do. */
+function documentsNeeded(shape: GroupShape): string | null {
+  if (shape.unwind.length > 0) {
+    // §147.2: an index holds a value once per document, an unwind counts each element.
+    return "An aggregate that unwinds an array reads its documents, whatever the indexes: an index holds a value once per document, not once per element.";
+  }
+  // §107.5 leaves sums, §146.3 first and last, to the documents.
+  const kinds = [
+    ...new Set(
+      shape.columns
+        .map((column) => column.kind)
+        .filter((kind) => kind === "sum" || kind === "first" || kind === "last"),
+    ),
+  ];
+  if (kinds.length === 0) return null;
+  const quoted = kinds.map((kind) => `“${kind}”`);
+  if (quoted.length === 1)
+    return `A ${quoted[0] ?? ""} column reads its documents, whatever the indexes.`;
+  const named = `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1) ?? ""}`;
+  return `${named} columns read their documents, whatever the indexes.`;
+}
+
+/** “status” for one field, (status, created) for several. */
+function fieldsName(fields: string[]): string {
+  return fields.length === 1 ? `“${fields[0] ?? ""}”` : `(${fields.join(", ")})`;
 }
 
 /** What was read, in a sentence; the reads table shows the ranges. */

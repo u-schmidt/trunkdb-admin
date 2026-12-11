@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { DraftGuardProvider } from "../../app/DraftGuard";
 import type { Backend } from "../../ipc/backend";
 import { BackendProvider } from "../../ipc/BackendContext";
-import type { GroupRequest, GroupResult, QueryRequest } from "../../ipc/types";
+import type { ExplainReport, GroupRequest, GroupResult, QueryRequest } from "../../ipc/types";
 import {
   collection,
   appError,
@@ -530,6 +530,65 @@ describe("groups", () => {
     await within(panel).findByText(/An index on “status” could let trunkdb count/);
     expect(panel).toHaveTextContent("No index was used");
     expect(backend.collectionExplain).not.toHaveBeenCalled();
+  });
+
+  it("names an index for a scan only where one is missing and could serve", async () => {
+    const tasks = {
+      ...collection("tasks", 300),
+      indexes: [{ fields: ["category"], unique: false, sparse: false }],
+    };
+    const scan: Partial<ExplainReport> = {
+      plan: "scan",
+      reads: [],
+      keys_examined: 0,
+      documents_examined: 300,
+      from_entries: 0,
+    };
+    const backend = backendWith({
+      sessionOverview: vi.fn(async () => overviewOf(tasks)),
+      collectionGroupsExplain: vi.fn(async (_session: string, request: GroupRequest) =>
+        groupsExplainOf(request, scan),
+      ),
+    });
+    const user = await openGroups(backend);
+    await showSidePage(user, "Explain");
+    const run = async () => {
+      await user.click(screen.getByRole("button", { name: "Run groups" }));
+      await groupTable();
+      return screen.findByRole("region", { name: "How these groups are made" });
+    };
+
+    // Unwound, the index on the group field can't count elements.
+    await user.click(screen.getByRole("button", { name: "Add unwind" }));
+    await user.type(screen.getByLabelText("Unwind 1"), "ingredients");
+    await user.type(screen.getByLabelText("Group field 1"), "category");
+    let panel = await run();
+    await within(panel).findByText(/An aggregate that unwinds an array reads its documents/);
+    expect(panel).not.toHaveTextContent("could let trunkdb count");
+
+    // Not unwound, but a first column reads documents too.
+    await user.click(screen.getByRole("button", { name: "Remove unwind 1" }));
+    await user.click(screen.getByRole("button", { name: "Add column" }));
+    await user.selectOptions(screen.getByLabelText("Column 1 kind"), "first");
+    await user.type(screen.getByLabelText("Column 1 field"), "name");
+    panel = await run();
+    await within(panel).findByText(/A “first” column reads its documents, whatever the indexes/);
+    expect(panel).not.toHaveTextContent("could let trunkdb count");
+
+    // Counts alone: the index exists, so none is suggested.
+    await user.selectOptions(screen.getByLabelText("Column 1 kind"), "count");
+    panel = await run();
+    await within(panel).findByText(/The index on “category” holds these fields/);
+    expect(panel).not.toHaveTextContent("could let trunkdb count");
+
+    // An average needs its field in the index as well.
+    await user.selectOptions(screen.getByLabelText("Column 1 kind"), "avg");
+    await user.clear(screen.getByLabelText("Column 1 field"));
+    await user.type(screen.getByLabelText("Column 1 field"), "minutes");
+    panel = await run();
+    await within(panel).findByText(
+      /An index on \(category, minutes\) could let trunkdb count from its entries/,
+    );
   });
 });
 
